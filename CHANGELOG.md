@@ -3,6 +3,7 @@
 * Added native `BouncingScrollPhysics` (iOS/macOS) edge bounce support alongside Android `ClampingScrollPhysics`.
 * Added `EdgeSwipeTabBridge.forPageController(...)` convenience factory for `PageView`.
 * Added `axis` parameter (`Axis.horizontal` / `Axis.vertical`) and optional `showEdgeIndicator` pull progress visual (`EdgeSwipePullIndicator`).
+* Preserved tight parent constraints via `StackFit.passthrough` when `showEdgeIndicator` is enabled.
 * Expanded `EdgeSwipeTelemetry` with `progress`, `activeBoundary`, and `minScrollExtent`.
 * Upgraded Flutter Web playground with live Android/iOS physics toggle and RTL switch.
 

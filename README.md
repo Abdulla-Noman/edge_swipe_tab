@@ -1,5 +1,6 @@
 # edge_swipe_tab
 
+[![pub package](https://img.shields.io/pub/v/edge_swipe_tab.svg)](https://pub.dev/packages/edge_swipe_tab)
 [![CI](https://github.com/Abdulla-Noman/edge_swipe_tab/actions/workflows/ci.yml/badge.svg)](https://github.com/Abdulla-Noman/edge_swipe_tab/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-027DFD?style=flat-square)](https://abdulla-noman.github.io/edge_swipe_tab/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
@@ -25,6 +26,12 @@ When you place a horizontally scrollable view (such as a syntax-highlighted code
 - A fresh swipe starting at the edge past `swipeThreshold` (default `48.0` logical px) invokes `onSwipeStartEdge` or `onSwipeEndEdge`.
 
 ---
+
+## Installation
+
+```bash
+flutter pub add edge_swipe_tab
+```
 
 ## Usage
 
