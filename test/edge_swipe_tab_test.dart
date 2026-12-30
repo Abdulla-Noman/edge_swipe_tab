@@ -359,5 +359,33 @@ void main() {
         expect(lastTelemetry!.threshold, 48.0);
       },
     );
+
+    testWidgets(
+      'preserves tight parent constraints when showEdgeIndicator is true',
+      (tester) async {
+        const containerKey = Key('full_bleed_child');
+
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Center(
+              child: SizedBox(
+                width: 600,
+                height: 400,
+                child: EdgeSwipeTabBridge(
+                  showEdgeIndicator: true,
+                  child: Container(
+                    key: containerKey,
+                    child: const Text('Narrow content'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.getSize(find.byKey(containerKey)), const Size(600, 400));
+      },
+    );
   });
 }

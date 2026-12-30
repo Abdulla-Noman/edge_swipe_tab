@@ -61,17 +61,25 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this, initialIndex: 1);
+    _tabController.addListener(_handleTabChanged);
+  }
+
+  void _handleTabChanged() {
+    if (!_tabController.indexIsChanging && _telemetry != null) {
+      setState(() => _telemetry = null);
+    }
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
     super.dispose();
   }
 
   ScrollPhysics get _activePhysics => _useBouncingPhysics
       ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
-      : const ClampingScrollPhysics();
+      : const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
 
   void _animateToTab(int index) {
     if (index < 0 || index >= _tabController.length) return;
@@ -270,7 +278,7 @@ class SourceViewerPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Scroll far right on this deliberately long Dart line, then drag back left to column 0: it stops cleanly without kicking you out!
+    // Scroll far right along this intentionally wide line, then drag back left to column 0: EdgeSwipeTabBridge stops cleanly at the start boundary without kicking you out to the Preview tab until you start a fresh edge drag.
     return EdgeSwipeTabBridge(
       swipeThreshold: 48.0,
       showEdgeIndicator: true,
@@ -278,7 +286,8 @@ class SourceViewerPane extends StatelessWidget {
       onSwipeEndEdge: () => tabController.animateTo(2),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Text(sourceCode, style: const TextStyle(fontFamily: 'monospace')),
+        physics: const ClampingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+        child: Text(sourceCode, style: const TextStyle(fontFamily: 'monospace', fontSize: 13.5, height: 1.6)),
       ),
     );
   }
@@ -293,24 +302,37 @@ class SourceViewerPane extends StatelessWidget {
       onSwipeStartEdge: () => _animateToTab(0),
       onSwipeEndEdge: () => _animateToTab(2),
       onTelemetryChanged: (t) => setState(() => _telemetry = t),
-      child: Container(
-        color: const Color(0xFF0F172A),
-        padding: const EdgeInsets.all(20),
-        child: SingleChildScrollView(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: _activePhysics,
-            child: const Text(
-              sampleCode,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13.5,
-                height: 1.6,
-                color: Color(0xFFE2E8F0),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final minCodeWidth = constraints.maxWidth + 420;
+          return Container(
+            width: double.infinity,
+            height: double.infinity,
+            color: const Color(0xFF0F172A),
+            child: SingleChildScrollView(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: _activePhysics,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: minCodeWidth),
+                  child: const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      sampleCode,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13.5,
+                        height: 1.6,
+                        color: Color(0xFFE2E8F0),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -323,41 +345,55 @@ class SourceViewerPane extends StatelessWidget {
       indicatorColor: scheme.primary,
       onSwipeStartEdge: () => _animateToTab(1),
       onTelemetryChanged: (t) => setState(() => _telemetry = t),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: _activePhysics,
-          child: DataTable(
-            columns: const [
-              DataColumn(label: Text('Scroll Physics')),
-              DataColumn(label: Text('Platform Default')),
-              DataColumn(label: Text('Overscroll Signal')),
-              DataColumn(label: Text('Deep-Return Guard')),
-              DataColumn(label: Text('Edge Indicator')),
-            ],
-            rows: const [
-              DataRow(
-                cells: [
-                  DataCell(Text('ClampingScrollPhysics')),
-                  DataCell(Text('Android / Web / Windows')),
-                  DataCell(Text('OverscrollNotification')),
-                  DataCell(Text('Guarded at ScrollStart')),
-                  DataCell(Text('Supported')),
-                ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final minTableWidth = constraints.maxWidth + 320;
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: _activePhysics,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: minTableWidth),
+                child: DataTable(
+                  columns: const [
+                    DataColumn(label: Text('Scroll Physics')),
+                    DataColumn(label: Text('Platform Default')),
+                    DataColumn(label: Text('Overscroll Signal')),
+                    DataColumn(label: Text('Deep-Return Guard')),
+                    DataColumn(label: Text('Edge Indicator')),
+                    DataColumn(label: Text('RTL Support')),
+                    DataColumn(label: Text('Axis Mode')),
+                  ],
+                  rows: const [
+                    DataRow(
+                      cells: [
+                        DataCell(Text('ClampingScrollPhysics')),
+                        DataCell(Text('Android / Web / Windows')),
+                        DataCell(Text('OverscrollNotification')),
+                        DataCell(Text('Guarded at ScrollStart')),
+                        DataCell(Text('Supported')),
+                        DataCell(Text('AlignmentDirectional')),
+                        DataCell(Text('Horizontal & Vertical')),
+                      ],
+                    ),
+                    DataRow(
+                      cells: [
+                        DataCell(Text('BouncingScrollPhysics')),
+                        DataCell(Text('iOS / macOS')),
+                        DataCell(Text('Out-of-range ScrollUpdate')),
+                        DataCell(Text('Guarded at ScrollStart')),
+                        DataCell(Text('Supported')),
+                        DataCell(Text('AlignmentDirectional')),
+                        DataCell(Text('Horizontal & Vertical')),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              DataRow(
-                cells: [
-                  DataCell(Text('BouncingScrollPhysics')),
-                  DataCell(Text('iOS / macOS')),
-                  DataCell(Text('Out-of-range ScrollUpdate')),
-                  DataCell(Text('Guarded at ScrollStart')),
-                  DataCell(Text('Supported')),
-                ],
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

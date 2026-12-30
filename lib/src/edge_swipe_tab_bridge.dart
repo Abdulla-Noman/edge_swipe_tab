@@ -269,6 +269,7 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
     final progress = (_accumulatedPull / widget.swipeThreshold).clamp(0.0, 1.0);
 
     return Stack(
+      fit: StackFit.passthrough,
       children: [
         listener,
         Positioned.fill(
