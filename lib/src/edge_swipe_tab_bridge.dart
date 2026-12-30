@@ -28,8 +28,8 @@ class EdgeSwipeTabBridge extends StatefulWidget {
     this.showEdgeIndicator = false,
     this.indicatorColor = const Color(0xFF027DFD),
     this.onTelemetryChanged,
-  }) : assert(swipeThreshold > 0, 'swipeThreshold must be positive'),
-       assert(edgeTolerance >= 0, 'edgeTolerance cannot be negative');
+  })  : assert(swipeThreshold > 0, 'swipeThreshold must be positive'),
+        assert(edgeTolerance >= 0, 'edgeTolerance cannot be negative');
 
   /// Convenience constructor wired directly to an outer [PageController].
   ///
@@ -154,11 +154,9 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
 
     if (notification is ScrollStartNotification) {
       final isUserDrag = notification.dragDetails != null;
-      _startedAtStartEdge =
-          isUserDrag &&
+      _startedAtStartEdge = isUserDrag &&
           metrics.pixels <= metrics.minScrollExtent + widget.edgeTolerance;
-      _startedAtEndEdge =
-          isUserDrag &&
+      _startedAtEndEdge = isUserDrag &&
           metrics.pixels >= metrics.maxScrollExtent - widget.edgeTolerance;
       _accumulatedPull = 0.0;
       _emit(metrics);
@@ -262,10 +260,10 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
     final boundary = _accumulatedPull <= 0
         ? EdgeSwipeBoundary.none
         : _startedAtStartEdge
-        ? EdgeSwipeBoundary.start
-        : _startedAtEndEdge
-        ? EdgeSwipeBoundary.end
-        : EdgeSwipeBoundary.none;
+            ? EdgeSwipeBoundary.start
+            : _startedAtEndEdge
+                ? EdgeSwipeBoundary.end
+                : EdgeSwipeBoundary.none;
     final progress = (_accumulatedPull / widget.swipeThreshold).clamp(0.0, 1.0);
 
     return Stack(

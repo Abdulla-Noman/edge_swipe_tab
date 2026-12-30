@@ -97,7 +97,7 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
-            'edge_swipe_tab v0.2.0',
+            'edge_swipe_tab v0.2.1',
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
           actions: [

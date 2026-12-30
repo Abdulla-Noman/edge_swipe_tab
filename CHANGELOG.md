@@ -1,3 +1,7 @@
+## 0.2.1
+
+* Formatted library sources to match the Dart 3.5+ language-version formatter rules for full `pub.dev` static-analysis scoring.
+
 ## 0.2.0
 
 * Added native `BouncingScrollPhysics` (iOS/macOS) edge bounce support alongside Android `ClampingScrollPhysics`.

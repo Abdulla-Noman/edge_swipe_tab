@@ -43,12 +43,10 @@ class EdgeSwipePullIndicator extends StatelessWidget {
       (_, EdgeSwipeBoundary.none) => Alignment.center,
     };
 
-    final double barWidth = isHorizontal
-        ? 6 + (10 * clamped)
-        : 36 + (44 * clamped);
-    final double barHeight = isHorizontal
-        ? 36 + (44 * clamped)
-        : 6 + (10 * clamped);
+    final double barWidth =
+        isHorizontal ? 6 + (10 * clamped) : 36 + (44 * clamped);
+    final double barHeight =
+        isHorizontal ? 36 + (44 * clamped) : 6 + (10 * clamped);
 
     return IgnorePointer(
       child: Align(

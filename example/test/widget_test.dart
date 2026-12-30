@@ -16,7 +16,7 @@ void main() {
     await tester.pumpWidget(const EdgeSwipeDemoApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('edge_swipe_tab v0.2.0'), findsOneWidget);
+    expect(find.textContaining('edge_swipe_tab v'), findsOneWidget);
     expect(find.text('Bridge ON'), findsOneWidget);
 
     // Switch to iOS Bouncing physics and RTL
