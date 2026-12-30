@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'package:edge_swipe_tab/edge_swipe_tab.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,10 +10,10 @@ void main() {
 class _DragScrollBehavior extends MaterialScrollBehavior {
   @override
   Set<PointerDeviceKind> get dragDevices => {
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.trackpad,
-      };
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+  };
 }
 
 class EdgeSwipeDemoApp extends StatelessWidget {
@@ -49,6 +50,9 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
   bool _bridgeEnabled = true;
+  bool _useBouncingPhysics = false;
+  bool _isRtl = false;
+  bool _showIndicator = true;
   double _threshold = 48.0;
   int _tabSwitchCount = 0;
   EdgeSwipeTelemetry? _telemetry;
@@ -65,6 +69,10 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
     super.dispose();
   }
 
+  ScrollPhysics get _activePhysics => _useBouncingPhysics
+      ? const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics())
+      : const ClampingScrollPhysics();
+
   void _animateToTab(int index) {
     if (index < 0 || index >= _tabController.length) return;
     setState(() => _tabSwitchCount++);
@@ -74,100 +82,147 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final pullProgress = _telemetry?.progress ?? 0.0;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'edge_swipe_tab',
-          style: TextStyle(fontWeight: FontWeight.w700),
+    return Directionality(
+      textDirection: _isRtl ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text(
+            'edge_swipe_tab v0.2.0',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: SegmentedButton<bool>(
+                key: const Key('rtl_toggle'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('LTR')),
+                  ButtonSegment(value: true, label: Text('RTL')),
+                ],
+                selected: {_isRtl},
+                onSelectionChanged: (s) => setState(() => _isRtl = s.first),
+              ),
+            ),
+          ],
+          bottom: TabBar(
+            controller: _tabController,
+            tabs: const [
+              Tab(icon: Icon(Icons.phone_android, size: 18), text: 'Preview'),
+              Tab(icon: Icon(Icons.code, size: 18), text: 'Wide Code'),
+              Tab(
+                icon: Icon(Icons.table_chart_outlined, size: 18),
+                text: 'Data Table',
+              ),
+            ],
+          ),
         ),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(icon: Icon(Icons.phone_android, size: 18), text: 'Preview'),
-            Tab(icon: Icon(Icons.code, size: 18), text: 'Wide Code'),
-            Tab(icon: Icon(Icons.table_chart_outlined, size: 18), text: 'Data Table'),
+        body: Column(
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerLow,
+                border: Border(
+                  bottom: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+              child: Wrap(
+                spacing: 14,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Switch(
+                        key: const Key('bridge_enabled_switch'),
+                        value: _bridgeEnabled,
+                        onChanged: (v) => setState(() => _bridgeEnabled = v),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _bridgeEnabled ? 'Bridge ON' : 'Bridge OFF',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  SegmentedButton<bool>(
+                    key: const Key('physics_toggle'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(
+                        value: false,
+                        label: Text('Clamping (Android)'),
+                      ),
+                      ButtonSegment(value: true, label: Text('Bouncing (iOS)')),
+                    ],
+                    selected: {_useBouncingPhysics},
+                    onSelectionChanged: (s) =>
+                        setState(() => _useBouncingPhysics = s.first),
+                  ),
+                  FilterChip(
+                    key: const Key('indicator_toggle'),
+                    label: const Text('Edge Indicator'),
+                    selected: _showIndicator,
+                    onSelected: (v) => setState(() => _showIndicator = v),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Threshold: ${_threshold.round()}px'),
+                      SizedBox(
+                        width: 120,
+                        child: Slider(
+                          min: 24,
+                          max: 96,
+                          divisions: 6,
+                          value: _threshold,
+                          onChanged: (v) => setState(() => _threshold = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Chip(
+                    label: Text(
+                      'x: ${(_telemetry?.pixels ?? 0).round()}px · '
+                      'pull: ${(pullProgress * 100).round()}% · '
+                      'switches: $_tabSwitchCount',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            LinearProgressIndicator(
+              value: pullProgress,
+              minHeight: 3,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildPreviewTab(),
+                  _buildCodeTab(scheme),
+                  _buildWideTableTab(scheme),
+                ],
+              ),
+            ),
           ],
         ),
-      ),
-      body: Column(
-        children: [
-          // Live Controls + Telemetry Header
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-            ),
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Switch(
-                      key: const Key('bridge_enabled_switch'),
-                      value: _bridgeEnabled,
-                      onChanged: (v) => setState(() => _bridgeEnabled = v),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      _bridgeEnabled ? 'EdgeSwipeTabBridge ON' : 'Bridge OFF (Default)',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('Threshold: ${_threshold.round()}px'),
-                    SizedBox(
-                      width: 130,
-                      child: Slider(
-                        min: 24,
-                        max: 96,
-                        divisions: 6,
-                        value: _threshold,
-                        onChanged: (v) => setState(() => _threshold = v),
-                      ),
-                    ),
-                  ],
-                ),
-                Chip(
-                  label: Text(
-                    'x: ${(_telemetry?.pixels ?? 0).round()}px · '
-                    'edgeStart: ${_telemetry?.startedAtStartEdge ?? false} · '
-                    'switches: $_tabSwitchCount',
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildPreviewTab(scheme),
-                _buildCodeTab(),
-                _buildWideTableTab(),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }
 
-  Widget _buildPreviewTab(ColorScheme scheme) {
+  Widget _buildPreviewTab() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: const BoxConstraints(maxWidth: 480),
           child: Card(
             margin: EdgeInsets.zero,
             child: Padding(
@@ -178,15 +233,14 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
                 children: [
                   Text(
                     'Tab 1 — Live Widget Preview',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'Switch to Wide Code, drag left to read a long line, then drag back to column 0. '
-                    'It stops cleanly at x = 0 instead of kicking you back here. '
-                    'A fresh right drag from column 0 returns smoothly to Preview.',
+                    'Switch between Android Clamping and iOS Bouncing physics in the toolbar, '
+                    'scroll deep into Wide Code, then drag back to column 0. Returning stops '
+                    'cleanly at the edge; a fresh edge drag glides back to Preview.',
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
@@ -203,7 +257,7 @@ class _EdgeSwipeDemoScreenState extends State<EdgeSwipeDemoScreen>
     );
   }
 
-  Widget _buildCodeTab() {
+  Widget _buildCodeTab(ColorScheme scheme) {
     const sampleCode = '''
 import 'package:edge_swipe_tab/edge_swipe_tab.dart';
 import 'package:flutter/material.dart';
@@ -216,15 +270,15 @@ class SourceViewerPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Try scrolling far right on this deliberately long Dart line, then scroll back left to x = 0 without switching tabs!
+    // Scroll far right on this deliberately long Dart line, then drag back left to column 0: it stops cleanly without kicking you out!
     return EdgeSwipeTabBridge(
       swipeThreshold: 48.0,
+      showEdgeIndicator: true,
       onSwipeStartEdge: () => tabController.animateTo(0),
       onSwipeEndEdge: () => tabController.animateTo(2),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        physics: const ClampingScrollPhysics(),
-        child: SelectableText(sourceCode, style: const TextStyle(fontFamily: 'monospace')),
+        child: Text(sourceCode, style: const TextStyle(fontFamily: 'monospace')),
       ),
     );
   }
@@ -234,6 +288,8 @@ class SourceViewerPane extends StatelessWidget {
     return EdgeSwipeTabBridge(
       enabled: _bridgeEnabled,
       swipeThreshold: _threshold,
+      showEdgeIndicator: _showIndicator,
+      indicatorColor: scheme.primary,
       onSwipeStartEdge: () => _animateToTab(0),
       onSwipeEndEdge: () => _animateToTab(2),
       onTelemetryChanged: (t) => setState(() => _telemetry = t),
@@ -243,7 +299,7 @@ class SourceViewerPane extends StatelessWidget {
         child: SingleChildScrollView(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
+            physics: _activePhysics,
             child: const Text(
               sampleCode,
               style: TextStyle(
@@ -259,43 +315,46 @@ class SourceViewerPane extends StatelessWidget {
     );
   }
 
-  Widget _buildWideTableTab() {
+  Widget _buildWideTableTab(ColorScheme scheme) {
     return EdgeSwipeTabBridge(
       enabled: _bridgeEnabled,
       swipeThreshold: _threshold,
+      showEdgeIndicator: _showIndicator,
+      indicatorColor: scheme.primary,
       onSwipeStartEdge: () => _animateToTab(1),
       onTelemetryChanged: (t) => setState(() => _telemetry = t),
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          physics: const ClampingScrollPhysics(),
+          physics: _activePhysics,
           child: DataTable(
             columns: const [
-              DataColumn(label: Text('Package')),
-              DataColumn(label: Text('Platform')),
               DataColumn(label: Text('Scroll Physics')),
-              DataColumn(label: Text('Edge Guard')),
-              DataColumn(label: Text('Zero Dependencies')),
-              DataColumn(label: Text('Status')),
+              DataColumn(label: Text('Platform Default')),
+              DataColumn(label: Text('Overscroll Signal')),
+              DataColumn(label: Text('Deep-Return Guard')),
+              DataColumn(label: Text('Edge Indicator')),
             ],
             rows: const [
-              DataRow(cells: [
-                DataCell(Text('edge_swipe_tab')),
-                DataCell(Text('Android / iOS / Web / Desktop')),
-                DataCell(Text('ClampingScrollPhysics')),
-                DataCell(Text('Start + End Boundaries')),
-                DataCell(Text('Yes (Flutter SDK only)')),
-                DataCell(Text('Ready')),
-              ]),
-              DataRow(cells: [
-                DataCell(Text('Raw SingleChildScrollView')),
-                DataCell(Text('All Platforms')),
-                DataCell(Text('Nested horizontal arena')),
-                DataCell(Text('Blocks parent TabBarView')),
-                DataCell(Text('Yes')),
-                DataCell(Text('Stuck inside tab')),
-              ]),
+              DataRow(
+                cells: [
+                  DataCell(Text('ClampingScrollPhysics')),
+                  DataCell(Text('Android / Web / Windows')),
+                  DataCell(Text('OverscrollNotification')),
+                  DataCell(Text('Guarded at ScrollStart')),
+                  DataCell(Text('Supported')),
+                ],
+              ),
+              DataRow(
+                cells: [
+                  DataCell(Text('BouncingScrollPhysics')),
+                  DataCell(Text('iOS / macOS')),
+                  DataCell(Text('Out-of-range ScrollUpdate')),
+                  DataCell(Text('Guarded at ScrollStart')),
+                  DataCell(Text('Supported')),
+                ],
+              ),
             ],
           ),
         ),

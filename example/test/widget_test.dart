@@ -1,18 +1,33 @@
-import 'package:flutter_test/flutter_test.dart';
 import 'package:edge_swipe_tab_example/main.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('Example playground renders and switches tabs cleanly', (
+  testWidgets('Example playground toggles physics, RTL, and tabs cleanly', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
     await tester.pumpWidget(const EdgeSwipeDemoApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('edge_swipe_tab'), findsOneWidget);
-    expect(find.text('EdgeSwipeTabBridge ON'), findsOneWidget);
+    expect(find.text('edge_swipe_tab v0.2.0'), findsOneWidget);
+    expect(find.text('Bridge ON'), findsOneWidget);
+
+    // Switch to iOS Bouncing physics and RTL
+    await tester.tap(find.text('Bouncing (iOS)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RTL'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Preview'));
     await tester.pumpAndSettle();
     expect(find.text('Tab 1 — Live Widget Preview'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

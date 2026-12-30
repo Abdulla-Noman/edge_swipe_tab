@@ -1,6 +1,6 @@
 name: edge_swipe_tab
 description: "Smart horizontal scroll-to-tab swipe bridge for Flutter. Prevents accidental TabBarView switches when returning from deep horizontal scrolls."
-version: 0.1.0
+version: 0.2.0
 repository: https://github.com/Abdulla-Noman/edge_swipe_tab
 homepage: https://abdulla-noman.github.io/edge_swipe_tab/
 issue_tracker: https://github.com/Abdulla-Noman/edge_swipe_tab/issues

@@ -4,7 +4,7 @@
 [![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-027DFD?style=flat-square)](https://abdulla-noman.github.io/edge_swipe_tab/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-334155?style=flat-square)](LICENSE)
 
-A lightweight, zero-dependency Flutter widget that solves the nested horizontal scroll vs. `TabBarView` / `PageView` gesture conflict.
+A lightweight, zero-dependency Flutter package that solves nested scroll vs. `TabBarView` / `PageView` gesture conflicts on both **Android (`ClampingScrollPhysics`)** and **iOS/macOS (`BouncingScrollPhysics`)**.
 
 **[Try the Live Web Playground →](https://abdulla-noman.github.io/edge_swipe_tab/)**
 
@@ -12,21 +12,23 @@ A lightweight, zero-dependency Flutter widget that solves the nested horizontal 
 
 ## The Problem
 
-When you put a horizontally scrollable view (like a syntax-highlighted code viewer, wide `DataTable`, or timeline) inside a `TabBarView`:
+When you place a horizontally scrollable view (such as a syntax-highlighted code viewer or wide `DataTable`) inside a `TabBarView` or `PageView`:
 
-1. The inner horizontal `ScrollView` claims horizontal drag gestures, so users get trapped and cannot swipe back to adjacent tabs.
-2. A naive `OverscrollNotification` listener creates a second annoyance: scrolling far right to read a long line and then dragging back left past `x = 0` accidentally kicks the user out of the tab.
+1. The inner scrollable wins horizontal drags, leaving users trapped inside the tab.
+2. Listening naively to overscroll creates an equally frustrating bug: scrolling right on a long line and then dragging back left past `x = 0` accidentally kicks the user out of the tab.
 
 ## How `EdgeSwipeTabBridge` Fixes It
 
-`EdgeSwipeTabBridge` listens to horizontal `ScrollNotification`s and records whether the active user drag (`dragDetails != null`) **started** at the start or end scroll edge:
+`EdgeSwipeTabBridge` checks whether the active user drag (`dragDetails != null`) **started** at the start or end scroll edge:
 
-- Dragging back from deep inside a wide line stops cleanly at `x = 0`.
-- A fresh swipe starting at `x = 0` that crosses `swipeThreshold` (default `48.0` logical px) invokes `onSwipeStartEdge` (or `onSwipeEndEdge` at `maxScrollExtent`).
+- Returning from deep inside wide content stops cleanly at column `0` — works identically on both Android clamping overscroll and iOS bounce overscroll.
+- A fresh swipe starting at the edge past `swipeThreshold` (default `48.0` logical px) invokes `onSwipeStartEdge` or `onSwipeEndEdge`.
 
 ---
 
 ## Usage
+
+### With `TabController`
 
 ```dart
 import 'package:edge_swipe_tab/edge_swipe_tab.dart';
@@ -34,17 +36,28 @@ import 'package:flutter/material.dart';
 
 EdgeSwipeTabBridge(
   swipeThreshold: 48.0,
+  showEdgeIndicator: true,
   onSwipeStartEdge: () => tabController.animateTo(0),
   onSwipeEndEdge: () => tabController.animateTo(2),
   child: SingleChildScrollView(
     scrollDirection: Axis.horizontal,
-    physics: const ClampingScrollPhysics(),
     child: WideCodeOrTableWidget(),
   ),
 )
 ```
 
-> **Tip:** Use `ClampingScrollPhysics()` on the inner horizontal scrollable so overscroll deltas are reported reliably as `OverscrollNotification` on both Android and iOS/Web.
+### With `PageController`
+
+```dart
+EdgeSwipeTabBridge.forPageController(
+  controller: pageController,
+  showEdgeIndicator: true,
+  child: SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: WideCodeOrTableWidget(),
+  ),
+)
+```
 
 ---
 
@@ -52,12 +65,15 @@ EdgeSwipeTabBridge(
 
 | Property | Default | Description |
 | :--- | :--- | :--- |
-| `child` | required | Widget subtree containing a horizontal `Scrollable` |
-| `onSwipeStartEdge` | `null` | Fired after overscrolling past `swipeThreshold` from `minScrollExtent` |
-| `onSwipeEndEdge` | `null` | Fired after overscrolling past `swipeThreshold` from `maxScrollExtent` |
+| `child` | required | Widget subtree containing a scrollable along `axis` |
+| `onSwipeStartEdge` | `null` | Fired after dragging past `swipeThreshold` from `minScrollExtent` |
+| `onSwipeEndEdge` | `null` | Fired after dragging past `swipeThreshold` from `maxScrollExtent` |
+| `axis` | `Axis.horizontal` | Scroll axis monitored (`Axis.horizontal` or `Axis.vertical`) |
 | `swipeThreshold` | `48.0` | Minimum cumulative overscroll distance (logical px) |
-| `edgeTolerance` | `1.0` | Sub-pixel tolerance around scroll boundaries |
+| `edgeTolerance` | `1.0` | Sub-pixel boundary tolerance |
 | `enabled` | `true` | Toggle gesture bridging on or off |
+| `showEdgeIndicator` | `false` | Draws a subtle RTL-aware pull progress bar along the active edge |
+| `indicatorColor` | `Color(0xFF027DFD)` | Accent color for `EdgeSwipePullIndicator` |
 | `onTelemetryChanged` | `null` | Optional callback emitting `EdgeSwipeTelemetry` |
 
 ---
