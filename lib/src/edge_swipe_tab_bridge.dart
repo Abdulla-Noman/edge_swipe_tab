@@ -1,64 +1,105 @@
 import 'package:flutter/widgets.dart';
 
-/// Snapshot emitted during horizontal scroll interactions inside
-/// [EdgeSwipeTabBridge]. Useful for telemetry overlays or gesture debugging.
-class EdgeSwipeTelemetry {
-  const EdgeSwipeTelemetry({
-    required this.pixels,
-    required this.maxScrollExtent,
-    required this.startedAtStartEdge,
-    required this.startedAtEndEdge,
-    required this.accumulatedPull,
-  });
+import 'edge_swipe_indicator.dart';
+import 'edge_swipe_telemetry.dart';
 
-  final double pixels;
-  final double maxScrollExtent;
-  final bool startedAtStartEdge;
-  final bool startedAtEndEdge;
-  final double accumulatedPull;
-}
-
-/// Bridges a horizontally scrollable child (such as a source code viewer or wide
-/// data table) with an outer [TabBarView] or [PageView].
+/// Bridges a scrollable child (such as a horizontal source code viewer, wide
+/// data table, or nested feed) with an outer `TabBarView` or [PageView].
+///
+/// Supports both Android-style [ClampingScrollPhysics] (via
+/// [OverscrollNotification]) and iOS/macOS-style [BouncingScrollPhysics] (via
+/// out-of-range [ScrollUpdateNotification] offsets).
 ///
 /// Only triggers [onSwipeStartEdge] or [onSwipeEndEdge] when the active user
 /// drag gesture *started* at that boundary and crosses [swipeThreshold].
-/// Returning from a deep horizontal scroll back to offset 0 stops cleanly
-/// without accidentally switching tabs.
+/// Returning from a deep scroll back to the boundary stops cleanly without
+/// accidentally switching tabs or pages.
 class EdgeSwipeTabBridge extends StatefulWidget {
+  /// Creates an edge-guarded scroll-to-tab swipe bridge.
   const EdgeSwipeTabBridge({
     super.key,
     required this.child,
     this.onSwipeStartEdge,
     this.onSwipeEndEdge,
+    this.axis = Axis.horizontal,
     this.swipeThreshold = 48.0,
     this.edgeTolerance = 1.0,
     this.enabled = true,
+    this.showEdgeIndicator = false,
+    this.indicatorColor = const Color(0xFF027DFD),
     this.onTelemetryChanged,
-  })  : assert(swipeThreshold > 0, 'swipeThreshold must be positive'),
-        assert(edgeTolerance >= 0, 'edgeTolerance cannot be negative');
+  }) : assert(swipeThreshold > 0, 'swipeThreshold must be positive'),
+       assert(edgeTolerance >= 0, 'edgeTolerance cannot be negative');
 
-  /// The widget subtree containing one or more horizontal [Scrollable]s.
+  /// Convenience constructor wired directly to an outer [PageController].
+  ///
+  /// Swiping past the start edge animates to [PageController.previousPage], and
+  /// swiping past the end edge animates to [PageController.nextPage].
+  factory EdgeSwipeTabBridge.forPageController({
+    Key? key,
+    required PageController controller,
+    required Widget child,
+    Duration duration = const Duration(milliseconds: 280),
+    Curve curve = Curves.easeOutCubic,
+    Axis axis = Axis.horizontal,
+    double swipeThreshold = 48.0,
+    double edgeTolerance = 1.0,
+    bool enabled = true,
+    bool showEdgeIndicator = false,
+    Color indicatorColor = const Color(0xFF027DFD),
+    ValueChanged<EdgeSwipeTelemetry>? onTelemetryChanged,
+  }) {
+    return EdgeSwipeTabBridge(
+      key: key,
+      axis: axis,
+      swipeThreshold: swipeThreshold,
+      edgeTolerance: edgeTolerance,
+      enabled: enabled,
+      showEdgeIndicator: showEdgeIndicator,
+      indicatorColor: indicatorColor,
+      onTelemetryChanged: onTelemetryChanged,
+      onSwipeStartEdge: () {
+        if (controller.hasClients) {
+          controller.previousPage(duration: duration, curve: curve);
+        }
+      },
+      onSwipeEndEdge: () {
+        if (controller.hasClients) {
+          controller.nextPage(duration: duration, curve: curve);
+        }
+      },
+      child: child,
+    );
+  }
+
+  /// The widget subtree containing one or more [Scrollable]s along [axis].
   final Widget child;
 
-  /// Called when the user starts dragging at the start edge (`pixels <= edgeTolerance`)
-  /// and pulls beyond [swipeThreshold] in the overscroll direction.
+  /// Fired when a drag that began at `minScrollExtent` pulls past [swipeThreshold].
   final VoidCallback? onSwipeStartEdge;
 
-  /// Called when the user starts dragging at the end edge
-  /// (`pixels >= maxScrollExtent - edgeTolerance`) and pulls beyond [swipeThreshold].
+  /// Fired when a drag that began at `maxScrollExtent` pulls past [swipeThreshold].
   final VoidCallback? onSwipeEndEdge;
+
+  /// Scroll axis monitored by this bridge (defaults to [Axis.horizontal]).
+  final Axis axis;
 
   /// Minimum cumulative overscroll distance in logical pixels before firing.
   final double swipeThreshold;
 
-  /// Tolerance around scroll boundaries to account for sub-pixel rounding.
+  /// Sub-pixel tolerance around `minScrollExtent` and `maxScrollExtent`.
   final double edgeTolerance;
 
-  /// Disables edge interception when false while keeping child scrolling intact.
+  /// Disables edge interception when false while leaving child scrolling intact.
   final bool enabled;
 
-  /// Optional observer invoked whenever edge state or pull distance updates.
+  /// Renders a subtle visual pull bar along the active boundary while dragging.
+  final bool showEdgeIndicator;
+
+  /// Accent color used when [showEdgeIndicator] is true.
+  final Color indicatorColor;
+
+  /// Optional observer invoked whenever scroll boundary state or pull updates.
   final ValueChanged<EdgeSwipeTelemetry>? onTelemetryChanged;
 
   @override
@@ -71,9 +112,21 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
   double _accumulatedPull = 0.0;
 
   void _reset() {
+    final hadPull = _accumulatedPull > 0;
     _startedAtStartEdge = false;
     _startedAtEndEdge = false;
     _accumulatedPull = 0.0;
+    if (hadPull && widget.showEdgeIndicator && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _updatePull(double nextPull, ScrollMetrics metrics) {
+    _accumulatedPull = nextPull;
+    _emit(metrics);
+    if (widget.showEdgeIndicator && mounted) {
+      setState(() {});
+    }
   }
 
   void _emit(ScrollMetrics metrics) {
@@ -82,16 +135,18 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
     listener(
       EdgeSwipeTelemetry(
         pixels: metrics.pixels,
+        minScrollExtent: metrics.minScrollExtent,
         maxScrollExtent: metrics.maxScrollExtent,
         startedAtStartEdge: _startedAtStartEdge,
         startedAtEndEdge: _startedAtEndEdge,
         accumulatedPull: _accumulatedPull,
+        threshold: widget.swipeThreshold,
       ),
     );
   }
 
   bool _handleNotification(ScrollNotification notification) {
-    if (!widget.enabled || notification.metrics.axis != Axis.horizontal) {
+    if (!widget.enabled || notification.metrics.axis != widget.axis) {
       return false;
     }
 
@@ -100,14 +155,17 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
     if (notification is ScrollStartNotification) {
       final isUserDrag = notification.dragDetails != null;
       _startedAtStartEdge =
-          isUserDrag && metrics.pixels <= metrics.minScrollExtent + widget.edgeTolerance;
+          isUserDrag &&
+          metrics.pixels <= metrics.minScrollExtent + widget.edgeTolerance;
       _startedAtEndEdge =
-          isUserDrag && metrics.pixels >= metrics.maxScrollExtent - widget.edgeTolerance;
+          isUserDrag &&
+          metrics.pixels >= metrics.maxScrollExtent - widget.edgeTolerance;
       _accumulatedPull = 0.0;
       _emit(metrics);
       return false;
     }
 
+    // Android / ClampingScrollPhysics path
     if (notification is OverscrollNotification) {
       if (notification.dragDetails == null) {
         _reset();
@@ -118,8 +176,7 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
       if (_startedAtStartEdge &&
           notification.overscroll < 0 &&
           widget.onSwipeStartEdge != null) {
-        _accumulatedPull += -notification.overscroll;
-        _emit(metrics);
+        _updatePull(_accumulatedPull + (-notification.overscroll), metrics);
         if (_accumulatedPull >= widget.swipeThreshold) {
           _reset();
           widget.onSwipeStartEdge!();
@@ -127,8 +184,7 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
       } else if (_startedAtEndEdge &&
           notification.overscroll > 0 &&
           widget.onSwipeEndEdge != null) {
-        _accumulatedPull += notification.overscroll;
-        _emit(metrics);
+        _updatePull(_accumulatedPull + notification.overscroll, metrics);
         if (_accumulatedPull >= widget.swipeThreshold) {
           _reset();
           widget.onSwipeEndEdge!();
@@ -137,17 +193,49 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
       return false;
     }
 
+    // iOS / macOS BouncingScrollPhysics path + boundary exit check
     if (notification is ScrollUpdateNotification) {
+      final isUserDrag = notification.dragDetails != null;
+
+      if (isUserDrag &&
+          _startedAtStartEdge &&
+          metrics.pixels < metrics.minScrollExtent &&
+          widget.onSwipeStartEdge != null) {
+        final bouncePull = metrics.minScrollExtent - metrics.pixels;
+        _updatePull(bouncePull, metrics);
+        if (_accumulatedPull >= widget.swipeThreshold) {
+          _reset();
+          widget.onSwipeStartEdge!();
+        }
+        return false;
+      }
+
+      if (isUserDrag &&
+          _startedAtEndEdge &&
+          metrics.pixels > metrics.maxScrollExtent &&
+          widget.onSwipeEndEdge != null) {
+        final bouncePull = metrics.pixels - metrics.maxScrollExtent;
+        _updatePull(bouncePull, metrics);
+        if (_accumulatedPull >= widget.swipeThreshold) {
+          _reset();
+          widget.onSwipeEndEdge!();
+        }
+        return false;
+      }
+
       if (_startedAtStartEdge &&
           metrics.pixels > metrics.minScrollExtent + widget.edgeTolerance) {
         _startedAtStartEdge = false;
-        _accumulatedPull = 0.0;
+        _updatePull(0.0, metrics);
+        return false;
       }
       if (_startedAtEndEdge &&
           metrics.pixels < metrics.maxScrollExtent - widget.edgeTolerance) {
         _startedAtEndEdge = false;
-        _accumulatedPull = 0.0;
+        _updatePull(0.0, metrics);
+        return false;
       }
+
       _emit(metrics);
       return false;
     }
@@ -162,9 +250,36 @@ class _EdgeSwipeTabBridgeState extends State<EdgeSwipeTabBridge> {
 
   @override
   Widget build(BuildContext context) {
-    return NotificationListener<ScrollNotification>(
+    final listener = NotificationListener<ScrollNotification>(
       onNotification: _handleNotification,
       child: widget.child,
+    );
+
+    if (!widget.showEdgeIndicator) {
+      return listener;
+    }
+
+    final boundary = _accumulatedPull <= 0
+        ? EdgeSwipeBoundary.none
+        : _startedAtStartEdge
+        ? EdgeSwipeBoundary.start
+        : _startedAtEndEdge
+        ? EdgeSwipeBoundary.end
+        : EdgeSwipeBoundary.none;
+    final progress = (_accumulatedPull / widget.swipeThreshold).clamp(0.0, 1.0);
+
+    return Stack(
+      children: [
+        listener,
+        Positioned.fill(
+          child: EdgeSwipePullIndicator(
+            axis: widget.axis,
+            boundary: boundary,
+            progress: progress,
+            color: widget.indicatorColor,
+          ),
+        ),
+      ],
     );
   }
 }
